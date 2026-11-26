@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import random
 import subprocess
 import sys
@@ -29,7 +30,14 @@ LOCAL_REPOS = [
     AI,
     HOME / "Desktop" / "F21SF",
     HOME / "Desktop" / "BIC2",
+    HOME / "Desktop" / "Coursework",
+    HOME / "AI-Workspace" / "daily-log",
 ]
+RECENT = Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Recent"
+DOC_EXT = {
+    ".py", ".ipynb", ".md", ".txt", ".pdf", ".docx", ".doc", ".pptx", ".xlsx", ".csv",
+    ".java", ".js", ".ts", ".tsx", ".sql", ".tex", ".json", ".yml", ".yaml", ".svg", ".png",
+}
 IGNORE_PARTS = {".git", ".venv", "__pycache__", ".ipynb_checkpoints", "node_modules", "dist", "build"}
 
 GH_USER = "safwannxyz"
@@ -70,7 +78,7 @@ def files_touched_today() -> list[Path]:
 def commits_today(midnight: str) -> list[tuple[str, str, str]]:
     rows: list[tuple[str, str, str]] = []
     for repo in LOCAL_REPOS:
-        if not (repo / ".git").exists():
+        if repo.name == SELF_REPO or not (repo / ".git").exists():
             continue
         log = run(["git", "log", f"--since={midnight}", "--no-merges", "--format=%h\x1f%s"], cwd=repo)
         for line in log.splitlines():
@@ -136,6 +144,26 @@ def revision_card() -> str:
     return f"{line}\n\n<sub>from `{md.relative_to(AI).as_posix()}`</sub>"
 
 
+def opened_today() -> list[str]:
+    """Files opened today anywhere on the machine, from the Windows Recent folder."""
+    if not RECENT.is_dir():
+        return []
+    today = dt.date.today()
+    names: list[str] = []
+    for p in RECENT.glob("*.lnk"):
+        name = p.name[: -len(".lnk")]
+        ext = Path(name).suffix.lower()
+        if ext not in DOC_EXT or name.startswith("~$"):
+            continue
+        try:
+            if dt.date.fromtimestamp(p.stat().st_mtime) != today:
+                continue
+        except OSError:
+            continue
+        names.append(name)
+    return sorted(set(names))
+
+
 def main() -> int:
     now = dt.datetime.now()
     if now.weekday() in SKIP_WEEKDAYS:
@@ -148,8 +176,9 @@ def main() -> int:
     files = files_touched_today()
     commits = commits_today(midnight)
     events = github_events_today()
+    opened = opened_today()
 
-    if not (files or commits or events):
+    if not (files or commits or events or opened):
         print("no activity today: no entry")
         return 0
 
@@ -172,6 +201,13 @@ def main() -> int:
     if commits:
         parts.append("## Commits")
         parts += [f"- `{repo}` {sha} — {msg}" for repo, sha, msg in commits]
+        parts.append("")
+
+    if opened:
+        parts.append("## Opened today")
+        parts += [f"- `{n}`" for n in opened[:MAX_FILES]]
+        if len(opened) > MAX_FILES:
+            parts.append(f"- _+{len(opened) - MAX_FILES} more_")
         parts.append("")
 
     if events:
