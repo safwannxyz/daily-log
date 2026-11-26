@@ -52,13 +52,14 @@ MAX_FILES = 12
 
 
 def run(cmd: list[str], cwd: Path | None = None) -> str:
+    """Return combined stdout+stderr; stderr matters because git fails loudly there."""
     try:
         out = subprocess.run(
-            cmd, cwd=str(cwd) if cwd else None, capture_output=True, text=True, timeout=60
+            cmd, cwd=str(cwd) if cwd else None, capture_output=True, text=True, timeout=120
         )
-        return out.stdout.strip()
-    except Exception:
-        return ""
+        return (out.stdout + out.stderr).strip()
+    except Exception as exc:
+        return f"error: {exc}"
 
 
 def files_touched_today() -> list[Path]:
