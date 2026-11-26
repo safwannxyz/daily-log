@@ -40,8 +40,13 @@ DOC_EXT = {
 }
 IGNORE_PARTS = {".git", ".venv", "__pycache__", ".ipynb_checkpoints", "node_modules", "dist", "build"}
 
-GH_USER = "safwannxyz"
+GIT = next(
+    (p for p in ("C:/Program Files/Git/cmd/git.exe", "C:/Program Files/Git/bin/git.exe")
+     if Path(p).exists()),
+    "git",
+)
 SELF_REPO = "daily-log"
+GH_USER = "safwannxyz"
 SKIP_WEEKDAYS = {5, 6}  # Sat/Sun off -> green sprinkled through the week
 MAX_FILES = 12
 
@@ -80,7 +85,7 @@ def commits_today(midnight: str) -> list[tuple[str, str, str]]:
     for repo in LOCAL_REPOS:
         if repo.name == SELF_REPO or not (repo / ".git").exists():
             continue
-        log = run(["git", "log", f"--since={midnight}", "--no-merges", "--format=%h\x1f%s"], cwd=repo)
+        log = run([GIT, "log", f"--since={midnight}", "--no-merges", "--format=%h\x1f%s"], cwd=repo)
         for line in log.splitlines():
             if "\x1f" not in line:
                 continue
@@ -90,12 +95,15 @@ def commits_today(midnight: str) -> list[tuple[str, str, str]]:
 
 
 def github_events_today() -> list[str]:
-    raw = run(["gh", "api", f"users/{GH_USER}/events?per_page=100"])
-    if not raw:
-        return []
+    """Today's public GitHub activity, straight from the REST API (no gh CLI dependency)."""
+    import urllib.request
+
+    url = f"https://api.github.com/users/{GH_USER}/events/public?per_page=100"
+    req = urllib.request.Request(url, headers={"User-Agent": "daily-log", "Accept": "application/vnd.github+json"})
     try:
-        events = json.loads(raw)
-    except json.JSONDecodeError:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            events = json.loads(resp.read().decode("utf-8"))
+    except Exception:
         return []
     today = dt.datetime.now().astimezone().date().isoformat()
     out: list[str] = []
@@ -230,10 +238,12 @@ def main() -> int:
         return 0
     path.write_text(entry, encoding="utf-8")
 
-    run(["git", "add", "-A"], cwd=ROOT)
-    run(["git", "commit", "-m", f"log: {today.isoformat()}"], cwd=ROOT)
-    push = run(["git", "push", "-q", "origin", "HEAD"], cwd=ROOT)
-    print(f"wrote {path.relative_to(ROOT)}; push: {'ok' if not push else push}")
+    run([GIT, "add", "-A"], cwd=ROOT)
+    commit = run([GIT, "commit", "-m", f"log: {today.isoformat()}"], cwd=ROOT)
+    push = run([GIT, "push", "-q", "origin", "HEAD"], cwd=ROOT)
+    print(f"wrote {path.relative_to(ROOT)}")
+    print(f"  commit: {commit.splitlines()[0] if commit else '(nothing)'}")
+    print(f"  push: {'ok' if not push else push}")
     return 0
 
 
