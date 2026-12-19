@@ -47,7 +47,7 @@ GIT = next(
 )
 SELF_REPO = "daily-log"
 GH_USER = "safwannxyz"
-SKIP_WEEKDAYS = {5, 6}  # Sat/Sun off -> green sprinkled through the week
+SKIP_WEEKDAYS: set[int] = set()  # log any day that had real activity, weekend included
 MAX_FILES = 12
 
 

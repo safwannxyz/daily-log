@@ -8,7 +8,7 @@ committed — the point is an honest record, not a wall of green squares.
 
 - Windows Task Scheduler, task `Hermes Daily Log`, every day at 21:30.
 - Manual run: double-click `log.cmd`.
-- Weekends (Sat/Sun) are skipped on purpose.
+- Every day is checked, weekends included; an entry is written only when something real happened, so a quiet day stays blank.
 
 ## Files
 
